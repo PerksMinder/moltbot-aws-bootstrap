@@ -1,0 +1,29 @@
+[Unit]
+Description=Moltbot Gateway (SSM-only, loopback bind)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=moltbot
+Group=moltbot
+WorkingDirectory=/data/workspace
+
+EnvironmentFile=/etc/moltbot/moltbot.env
+EnvironmentFile=-/run/moltbot/secrets.env
+
+ExecStartPre=/bin/bash -lc '/opt/moltbot/bootstrap/bin/fetch-secrets.sh || true'
+ExecStart=/usr/local/bin/moltbot gateway
+
+Restart=always
+RestartSec=3
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/data /run/moltbot
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
