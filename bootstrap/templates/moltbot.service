@@ -1,5 +1,7 @@
 [Unit]
 Description=Moltbot Gateway (SSM-only, loopback bind)
+Requires=molt-data.service
+After=molt-data.service
 After=network-online.target
 Wants=network-online.target
 

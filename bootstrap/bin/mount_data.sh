@@ -5,38 +5,43 @@ source "$(dirname "$0")/lib.sh"
 DATA_MOUNT="/data"
 LABEL="MOLT_DATA"
 
+root_disk_name() {
+  local root_part
+  root_part="$(lsblk -nrpo NAME,MOUNTPOINT | awk '$2=="/"{print $1; exit}')"
+  if [[ -n "${root_part}" ]]; then
+    echo "${root_part}" | sed -E 's#^/dev/##' | sed -E 's/p?[0-9]+$//'
+    return 0
+  fi
+
+  local src
+  src="$(findmnt -n -o SOURCE / 2>/dev/null || true)"
+  if [[ -n "${src}" && -e "${src}" ]]; then
+    lsblk -no PKNAME "${src}" 2>/dev/null || true
+  fi
+}
+
 find_data_device() {
-  local root_src root_pk
-  root_src="$(findmnt -n -o SOURCE /)"
-  root_pk="$(lsblk -no PKNAME "${root_src}" 2>/dev/null || true)"
+  local rootdisk
+  rootdisk="$(root_disk_name || true)"
 
   lsblk -ndo NAME,TYPE | awk '$2=="disk"{print $1}' | while read -r d; do
-    [[ "${d}" == "${root_pk}" ]] && continue
+    [[ -n "${rootdisk}" && "${d}" == "${rootdisk}" ]] && continue
+
+    # Skip if any partition on this disk is mounted
     if lsblk -nr "/dev/${d}" | awk '{print $7}' | grep -qE '^/'; then
       continue
     fi
+
     echo "/dev/${d}"
     return 0
   done
   return 1
 }
 
-wait_for_device() {
-  log "Waiting for data volume device to attach..."
-  for i in $(seq 1 120); do
-    if dev="$(find_data_device)"; then
-      echo "${dev}"
-      return 0
-    fi
-    sleep 2
-  done
-  return 1
-}
-
 main() {
   require_root
-  local dev
-  dev="$(wait_for_device)" || die "Timed out waiting for an unattached non-root disk."
+
+  dev="$(find_data_device)" || die "No unattached non-root disk found yet. EBS may still be attaching."
 
   log "Using data device: ${dev}"
 
@@ -49,7 +54,6 @@ main() {
 
   mkdir -p "${DATA_MOUNT}"
 
-  local uuid
   uuid="$(blkid -s UUID -o value "${dev}")"
   if ! grep -q "${uuid}" /etc/fstab; then
     log "Adding to /etc/fstab"

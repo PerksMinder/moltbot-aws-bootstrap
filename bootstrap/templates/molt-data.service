@@ -1,0 +1,17 @@
+[Unit]
+Description=Mount persistent /data volume for Moltbot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/moltbot/bootstrap/bin/mount_data.sh
+
+# EBS attachment can lag behind UserData. Retry until it works.
+Restart=on-failure
+RestartSec=10
+StartLimitIntervalSec=0
+
+[Install]
+WantedBy=multi-user.target

@@ -80,8 +80,19 @@ main() {
   log "Ensuring moltbot user exists"
   ensure_user "${MOLTBOT_USER}"
 
-  log "Mounting persistent /data volume"
-  /opt/moltbot/bootstrap/bin/mount_data.sh
+  log "Installing + starting /data mount service (retries until EBS is attached)"
+  install -m 0644 /opt/moltbot/bootstrap/templates/molt-data.service /etc/systemd/system/molt-data.service
+  systemctl daemon-reload
+  systemctl enable --now molt-data.service
+
+  log "Waiting for /data to be mounted"
+  for i in $(seq 1 360); do
+    if mountpoint -q /data; then
+      break
+    fi
+    sleep 5
+  done
+  mountpoint -q /data || die "/data was not mounted after waiting. Check: systemctl status molt-data.service"
 
   log "Installing Node.js"
   /opt/moltbot/bootstrap/bin/install_node.sh
